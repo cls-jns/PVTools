@@ -1,4 +1,0 @@
-# the base image is set in the Dockerfile (node:22-alpine)
-args:
-  REPOSITORY: https://github.com/cls-jns/PVTools
-  BRANCH: main
