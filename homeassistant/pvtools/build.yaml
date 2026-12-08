@@ -1,6 +1,4 @@
-build_from:
-  aarch64: node:22-alpine
-  amd64: node:22-alpine
+# the base image is set in the Dockerfile (node:22-alpine)
 args:
   REPOSITORY: https://github.com/cls-jns/PVTools
   BRANCH: main

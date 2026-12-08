@@ -1,8 +1,9 @@
 # PVTools as a Home Assistant add-on: one container, the Node backend serves
 # the frontend, relays PVGIS requests, reads the Home Assistant statistics
 # and stores the scenarios in /data.
-ARG BUILD_FROM=node:22-alpine
-FROM ${BUILD_FROM} AS builder
+# The Node image is set here on purpose: the Supervisor passes its own base
+# image (without Node) as BUILD_FROM, so that argument is not used.
+FROM node:22-alpine AS builder
 ARG REPOSITORY=https://github.com/cls-jns/PVTools
 ARG BRANCH=main
 RUN apk add --no-cache git
@@ -14,7 +15,7 @@ RUN npm ci --no-audit --no-fund && PVTOOLS_ADDON=1 npm run build
 WORKDIR /src/backend
 RUN npm ci --no-audit --no-fund && npm run compile-ts && npm prune --omit=dev
 
-FROM ${BUILD_FROM}
+FROM node:22-alpine
 WORKDIR /app
 COPY --from=builder /src/backend/node_modules /app/node_modules
 COPY --from=builder /src/backend/dist /app/dist

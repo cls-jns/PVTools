@@ -1,5 +1,5 @@
 name: PVTools Szenarien
-version: "1.0.0"
+version: "1.0.1"
 slug: pvtools
 description: PV-Szenarien planen mit echten Verbrauchsdaten aus Home Assistant
 url: https://github.com/cls-jns/PVTools
