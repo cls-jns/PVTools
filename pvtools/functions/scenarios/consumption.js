@@ -149,6 +149,7 @@ export const completeConsumption = ({ dayTimes, measured, yearlyKwh }) => {
 
   return {
     values,
+    estimated,
     report: {
       hours: dayTimes.length,
       measuredHours: dayTimes.length - estimatedHours,

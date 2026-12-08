@@ -11,6 +11,7 @@ import {
   measuredFromCsv,
   measuredFromHomeAssistant,
 } from '../functions/scenarios/consumption.js'
+import { buildHourlyCsv } from '../functions/scenarios/hourlyExport.js'
 import {
   allOrientations,
   normalizeProject,
@@ -306,6 +307,26 @@ function exportProject() {
   URL.revokeObjectURL(url)
 }
 
+/** hourly consumption (measured/estimated) and PV per system as CSV file */
+async function exportHourly() {
+  let generation = null
+  if (!ready.value) generation = await fetchGeneration()
+  const csv = buildHourlyCsv({
+    project,
+    dayTimes: dayTimes.value,
+    consumption: consumptionData.value.values,
+    estimated: consumptionData.value.estimated,
+    generation,
+  })
+  const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `pvtools-stundenwerte-${project.weatherYear}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
 function importProject(text) {
   const data = JSON.parse(text)
   if (!data || !Array.isArray(data.systems))
@@ -339,6 +360,7 @@ export function useScenarios() {
     haStatisticIds,
     loadHomeAssistant,
     exportProject,
+    exportHourly,
     importProject,
     findLocation,
     evaluate,

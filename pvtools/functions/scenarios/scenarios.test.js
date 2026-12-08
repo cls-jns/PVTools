@@ -18,6 +18,8 @@ import {
 } from './model.js'
 import { simulateSetup } from './simulate.js'
 import { buildReport } from './report.js'
+import { buildHourlyCsv } from './hourlyExport.js'
+import { analyzeConsumptionCsv } from '../consumptionImport.js'
 
 const dayTimes = generateDayTimeOrder(2021)
 // 1 kWp: bell curve over the day, more in summer
@@ -318,5 +320,37 @@ describe('buildReport', () => {
     expect(
       buildReport({ project: p, consumptionReport: report, result: null }),
     ).toContain('Noch nicht berechnet')
+  })
+})
+
+describe('buildHourlyCsv', () => {
+  it('exports every hour and can be imported again', () => {
+    const { p } = project()
+    const measured = new Map(
+      dayTimes.slice(0, 240).map((k) => [k.slice(4), 300]),
+    )
+    const { values, estimated } = completeConsumption({
+      dayTimes,
+      measured,
+      yearlyKwh: 4000,
+    })
+    const csv = buildHourlyCsv({
+      project: p,
+      dayTimes,
+      consumption: values,
+      estimated,
+      generation,
+    })
+    const lines = csv.trim().split('\n')
+    expect(lines).toHaveLength(dayTimes.length + 1)
+    expect(lines[0]).toBe('Datetime;Power;Verbrauch_Quelle;"PV_DC_Wh A"')
+    expect(lines[13]).toMatch(/^20210101:12;300,0;gemessen;\d+,\d$/)
+    const analysis = analyzeConsumptionCsv(csv)
+    expect(analysis.errors ?? []).toEqual([])
+    expect(analysis.stats.records).toBe(dayTimes.length)
+    expect(analysis.stats.totalKwh).toBeCloseTo(
+      values.reduce((s, v) => s + v, 0) / 1000,
+      0,
+    )
   })
 })
