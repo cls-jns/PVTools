@@ -17,6 +17,7 @@ import {
   resolveSetup,
 } from './model.js'
 import { simulateSetup } from './simulate.js'
+import { buildReport } from './report.js'
 
 const dayTimes = generateDayTimeOrder(2021)
 // 1 kWp: bell curve over the day, more in summer
@@ -285,5 +286,37 @@ describe('evaluateProject', () => {
     expect(result.candidates.every((c) => Number.isFinite(c.totalGain))).toBe(
       true,
     )
+  })
+})
+
+describe('buildReport', () => {
+  it('contains all inputs and results without gaps', () => {
+    const { p, b, moreModules } = project()
+    b.active = true
+    b.tariffChangeYear = 2040
+    p.location = { lat: 54.3, lon: 10.1, name: 'Kiel' }
+    const result = evaluateProject({
+      project: p,
+      generation,
+      consumption,
+      dayTimes,
+      regressionDb,
+    })
+    const { report } = completeConsumption({ dayTimes, yearlyKwh: 4000 })
+    const text = buildReport({ project: p, consumptionReport: report, result })
+    for (const part of [
+      '## Bestand',
+      '## Optionen',
+      '## Verbrauch',
+      'Mögliche nächste Schritte',
+      'Kiel',
+      moreModules.name,
+      'ab 2040',
+    ])
+      expect(text).toContain(part)
+    expect(text).not.toMatch(/undefined|NaN/)
+    expect(
+      buildReport({ project: p, consumptionReport: report, result: null }),
+    ).toContain('Noch nicht berechnet')
   })
 })

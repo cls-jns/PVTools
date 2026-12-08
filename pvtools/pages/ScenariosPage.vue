@@ -22,6 +22,17 @@
         <button
           type="button"
           class="btn-ghost px-2.5 py-1.5 text-xs"
+          @click="copyForChat"
+        >
+          <component
+            :is="chatCopied ? Check : MessageSquare"
+            class="h-3.5 w-3.5"
+          />
+          {{ chatCopied ? 'Kopiert' : 'Für Chat kopieren' }}
+        </button>
+        <button
+          type="button"
+          class="btn-ghost px-2.5 py-1.5 text-xs"
           @click="exportProject"
         >
           <Download class="h-3.5 w-3.5" /> Export
@@ -264,6 +275,7 @@
         <div class="space-y-4">
           <ScenarioResults />
           <Assumptions />
+          <ChatExport />
         </div>
       </div>
     </div>
@@ -292,6 +304,8 @@
 import { computed, h, ref } from 'vue'
 import {
   ArrowDown,
+  Check,
+  MessageSquare,
   Download,
   MapPin,
   Plus,
@@ -300,6 +314,7 @@ import {
   Upload,
 } from 'lucide-vue-next'
 
+import ChatExport from '../components/scenarios/ChatExport.vue'
 import ConsumptionCard from '../components/scenarios/ConsumptionCard.vue'
 import ScenarioResults from '../components/scenarios/ScenarioResults.vue'
 import SystemCard from '../components/scenarios/SystemCard.vue'
@@ -308,6 +323,8 @@ import NumberField from '../components/ui/NumberField.vue'
 import StepCard from '../components/ui/StepCard.vue'
 import { useScenarios } from '../composables/useScenarios.js'
 import { newExtension, newId, newSystem } from '../functions/scenarios/model.js'
+import { buildReport } from '../functions/scenarios/report.js'
+import { copyText } from '../lib/clipboard.js'
 import { PVGIS_FIRST_YEAR, PVGIS_LAST_YEAR } from '../lib/api.js'
 import { eur, years } from '../lib/format.js'
 
@@ -399,6 +416,25 @@ const onImport = async (event) => {
     alert(e.message)
   }
   event.target.value = ''
+}
+
+const chatCopied = ref(false)
+const copyForChat = async () => {
+  const text = buildReport({
+    project,
+    consumptionReport: consumptionReport.value,
+    result: result.value,
+  })
+  if (await copyText(text)) {
+    chatCopied.value = true
+    setTimeout(() => (chatCopied.value = false), 2000)
+  } else {
+    const panel = document.getElementById('chat-export')
+    if (panel) {
+      panel.open = true
+      panel.scrollIntoView({ behavior: 'smooth' })
+    }
+  }
 }
 
 const toResults = () =>
