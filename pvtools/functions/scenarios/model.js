@@ -37,7 +37,13 @@ export const newSystem = (kind = 'existing', values = {}) => ({
   feedInLimitKw: 0, // feed-in limit of this system, 0 = no limit
   batteryKwh: 0,
   batteryPowerKw: 0, // charge and discharge power, 0 = no limit
+  // 'shared': battery controls on the grid meter and stores the surplus of
+  // all systems; 'own': it only stores the surplus of this system
+  batteryMode: 'shared',
   feedInTariffCt: 7.86,
+  // the tariff changes in this year (e.g. end of the EEG), null = never
+  tariffChangeYear: null,
+  tariffAfterCt: 0,
   cost: 0, // investment, only for options
   yearlyCost: 0, // e.g. insurance, maintenance, only for options
   ...values,
@@ -59,6 +65,7 @@ export const newExtension = (systemId, values = {}) => ({
 })
 
 export const DEFAULT_SETTINGS = {
+  startYear: new Date().getFullYear(), // first year of the economics
   gridPriceCt: 32, // electricity price
   priceIncreasePercent: 2, // per year
   years: 20, // period under review
@@ -124,12 +131,20 @@ export const resolveSetup = (project, activeIds) => {
       const extensions = project.extensions.filter(
         (ext) => ext.systemId === system.id && active.has(ext.id),
       )
+      const changeYear = Number(system.tariffChangeYear) || null
+      const systemTariff = {
+        tariff: (Number(system.feedInTariffCt) || 0) / 100,
+        tariffAfter: changeYear
+          ? (Number(system.tariffAfterCt) || 0) / 100
+          : null,
+        changeYear,
+      }
       const units = [
         {
           id: system.id,
           name: system.name,
           roofs: system.roofs,
-          tariff: (Number(system.feedInTariffCt) || 0) / 100,
+          ...systemTariff,
         },
         ...extensions
           .filter((ext) => ext.roofs.length)
@@ -137,8 +152,14 @@ export const resolveSetup = (project, activeIds) => {
             id: ext.id,
             name: `${system.name}: ${ext.name}`,
             roofs: ext.roofs,
-            tariff:
-              (Number(ext.feedInTariffCt ?? system.feedInTariffCt) || 0) / 100,
+            // new modules with their own tariff, otherwise like the system
+            ...(ext.feedInTariffCt === null || ext.feedInTariffCt === undefined
+              ? systemTariff
+              : {
+                  tariff: (Number(ext.feedInTariffCt) || 0) / 100,
+                  tariffAfter: null,
+                  changeYear: null,
+                }),
           })),
       ].filter((unit) => unit.roofs.length)
       const inverterKw = extensions.reduce(
@@ -163,9 +184,16 @@ export const resolveSetup = (project, activeIds) => {
         feedInLimitW: (Number(system.feedInLimitKw) || 0) * 1000,
         batteryWh: sum('batteryKwh') * 1000,
         batteryPowerW: batteryPowerKw * 1000,
+        batteryMode: system.batteryMode === 'own' ? 'own' : 'shared',
       }
     })
 }
+
+/** feed-in tariff of a generation unit in € per kWh in a calendar year */
+export const tariffIn = (unit, year) =>
+  unit.changeYear && Number(year) >= unit.changeYear
+    ? unit.tariffAfter
+    : unit.tariff
 
 /**
  * All options that can be switched on, with what they need: an extension of

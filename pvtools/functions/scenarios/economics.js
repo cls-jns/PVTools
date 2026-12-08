@@ -4,8 +4,17 @@
  * Yearly benefit in year t (t = 0 is the first year):
  *   (less grid import · price · (1 + increase)^t + more feed-in revenue)
  *   · (1 - degradation)^t − running costs
- * The feed-in tariffs stay constant, as with the EEG over 20 years.
+ * The feed-in tariff of a system can change in a given year (end of the
+ * EEG), otherwise it stays constant.
  */
+import { tariffIn } from './model.js'
+
+/** feed-in revenue in € of a simulation result with the tariffs of a year */
+const revenueIn = (result, year) =>
+  (result.units || []).reduce(
+    (sum, unit) => sum + unit.feedIn * tariffIn(unit, year),
+    0,
+  )
 
 /** yearly benefit of the step in € for t = 0 … years-1 */
 export const yearlyBenefits = (base, next, settings, yearlyCost = 0) => {
@@ -14,9 +23,12 @@ export const yearlyBenefits = (base, next, settings, yearlyCost = 0) => {
   const increase = (Number(settings.priceIncreasePercent) || 0) / 100
   const degradation = (Number(settings.degradationPercent) || 0) / 100
   const lessImport = base.gridImport - next.gridImport
-  const moreRevenue = next.feedInRevenue - base.feedInRevenue
+  const startYear = Number(settings.startYear) || new Date().getFullYear()
   return Array.from({ length: years }, (_, t) => {
     const aging = (1 - degradation) ** t
+    const moreRevenue = next.units
+      ? revenueIn(next, startYear + t) - revenueIn(base, startYear + t)
+      : next.feedInRevenue - base.feedInRevenue
     return (
       (lessImport * price * (1 + increase) ** t + moreRevenue) * aging -
       yearlyCost

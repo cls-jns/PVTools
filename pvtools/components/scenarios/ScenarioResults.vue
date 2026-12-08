@@ -253,7 +253,7 @@
               <th class="py-1 pr-3 text-right font-normal">Erzeugung AC</th>
               <th class="py-1 pr-3 text-right font-normal">Einspeisung</th>
               <th class="py-1 pr-3 text-right font-normal">ct/kWh</th>
-              <th class="py-1 text-right font-normal">Vergütung</th>
+              <th class="py-1 text-right font-normal">Vergütung 1. Jahr</th>
             </tr>
           </thead>
           <tbody class="num whitespace-nowrap">
@@ -267,6 +267,9 @@
               <td class="py-1.5 pr-3 text-right">{{ kwh(unit.feedIn) }}</td>
               <td class="py-1.5 pr-3 text-right">
                 {{ num(unit.tariff * 100, 2) }}
+                <div v-if="unit.changeYear" class="text-xs text-muted">
+                  ab {{ unit.changeYear }}: {{ num(unit.tariffAfter * 100, 2) }}
+                </div>
               </td>
               <td class="py-1.5 text-right">{{ eur(unit.revenue) }}</td>
             </tr>

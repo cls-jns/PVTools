@@ -124,6 +124,60 @@ describe('simulateSetup', () => {
   })
 })
 
+describe('battery mode and tariff change', () => {
+  const run = (setup) =>
+    simulateSetup({
+      setup,
+      generation,
+      consumption,
+      dayTimes,
+      settings,
+      regressionDb,
+    })
+
+  it('an own battery only stores the surplus of its system', () => {
+    const { p, a, b } = project()
+    a.batteryKwh = 0
+    a.roofs[0].kwp = 8
+    b.roofs[0].kwp = 0.5 // little own surplus
+    b.batteryKwh = 10
+    b.batteryPowerKw = 5
+    const sharedResult = run(resolveSetup(p, [b.id]))
+    b.batteryMode = 'own'
+    const ownResult = run(resolveSetup(p, [b.id]))
+    for (const r of [sharedResult, ownResult]) {
+      expect(r.consumption).toBeCloseTo(r.selfUsed + r.gridImport, 3)
+      expect(r.units.reduce((s, u) => s + u.feedIn, 0)).toBeCloseTo(r.feedIn, 3)
+      expect(r.selfUsedBattery).toBeGreaterThan(0)
+    }
+    expect(ownResult.selfUsedBattery).toBeLessThan(sharedResult.selfUsedBattery)
+  })
+
+  it('a tariff change lowers the revenue from that year on', () => {
+    const { p, b } = project()
+    const base = run(resolveSetup(p, []))
+    const next = run(resolveSetup(p, [b.id]))
+    const s = {
+      ...settings,
+      startYear: 2030,
+      degradationPercent: 0,
+      priceIncreasePercent: 0,
+    }
+    const constant = evaluateStep({ base, next, cost: 6000, settings: s })
+    b.tariffChangeYear = 2035
+    b.tariffAfterCt = 0
+    const nextChanged = run(resolveSetup(p, [b.id]))
+    const changed = evaluateStep({
+      base,
+      next: nextChanged,
+      cost: 6000,
+      settings: s,
+    })
+    expect(changed.benefits[4]).toBeCloseTo(constant.benefits[4], 6)
+    expect(changed.benefits[5]).toBeLessThan(constant.benefits[5])
+  })
+})
+
 describe('economics', () => {
   it('payback and rate of return', () => {
     const benefits = new Array(20).fill(100)

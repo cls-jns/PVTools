@@ -185,6 +185,22 @@
           step="0.1"
           hint="Maximale Lade- und Entladeleistung. 0 = keine Grenze."
         />
+        <label v-if="kind !== 'extension'" class="col-span-2 block">
+          <span
+            class="mb-1 flex items-center gap-1 text-xs font-medium text-muted"
+          >
+            Speicher-Betrieb
+          </span>
+          <select v-model="item.batteryMode" class="input font-sans text-xs">
+            <option value="shared">
+              Zusammengeschlossen: lädt Überschuss aller Anlagen (regelt auf
+              Netzzähler)
+            </option>
+            <option value="own">
+              Eigener Speicher: lädt nur Überschuss dieser Anlage
+            </option>
+          </select>
+        </label>
       </div>
 
       <div class="grid grid-cols-2 gap-3">
@@ -196,6 +212,39 @@
           :min="0"
           step="0.01"
         />
+        <template v-if="kind !== 'extension'">
+          <label class="block">
+            <span
+              class="mb-1 flex items-center gap-1 text-xs font-medium text-muted"
+            >
+              Vergütung ändert sich ab
+            </span>
+            <input
+              class="input"
+              type="number"
+              step="1"
+              min="2000"
+              max="2100"
+              placeholder="nie"
+              :value="item.tariffChangeYear ?? ''"
+              @input="
+                item.tariffChangeYear =
+                  $event.target.value === ''
+                    ? null
+                    : $event.target.valueAsNumber
+              "
+            />
+          </label>
+          <NumberField
+            v-if="item.tariffChangeYear"
+            v-model="item.tariffAfterCt"
+            label="Vergütung danach"
+            unit="ct/kWh"
+            :min="0"
+            step="0.01"
+            hint="z. B. nach Ende der EEG-Vergütung (20 Jahre nach Inbetriebnahme): Marktwert Solar oder 0"
+          />
+        </template>
         <label v-else class="block">
           <span
             class="mb-1 flex items-center gap-1 text-xs font-medium text-muted"

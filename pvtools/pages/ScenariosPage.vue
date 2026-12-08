@@ -123,6 +123,14 @@
               :min="0"
               step="0.1"
             />
+            <NumberField
+              v-model="project.settings.startYear"
+              label="Startjahr"
+              :min="2000"
+              :max="2100"
+              :step="1"
+              hint="Erstes Jahr der Rechnung, wichtig für Vergütungen, die sich ab einem bestimmten Jahr ändern."
+            />
           </div>
           <details class="mt-3">
             <summary class="cursor-pointer text-xs text-brand">
@@ -403,10 +411,10 @@ const Assumptions = () => {
     `Verbrauch: ${Math.max(0, Math.round(100 - report.estimatedShare))} % gemessen, ${Math.round(report.estimatedShare)} % geschätzt. ${report.method}`,
     `Erzeugung: PVGIS-Stundenwerte des Wetterjahres ${project.weatherYear} für den Standort, ${project.settings.systemLossPercent} % Systemverluste. Ein anderes Wetterjahr verschiebt die Ergebnisse um einige Prozent.`,
     'Verbrauch und Erzeugung werden über das Datum (Monat, Tag, Stunde) zusammengelegt. Messjahr und Wetterjahr unterscheiden sich in der Regel.',
-    'Alle Anlagen arbeiten hinter einem Netzanschluss zusammen: Der PV-Strom aller Anlagen deckt zuerst den Verbrauch, der Überschuss lädt die Speicher. Die Speicher werden wie ein gemeinsamer Speicher gerechnet (Summe der Kapazitäten und Leistungen). Das passt für Speicher, die auf den Netzzähler regeln. Ein Speicher, der nur Strom seiner eigenen Anlage laden kann, wird damit etwas überschätzt.',
+    'Alle Anlagen arbeiten hinter einem Netzanschluss zusammen: Der PV-Strom aller Anlagen deckt zuerst den Verbrauch, der Überschuss lädt die Speicher. Zusammengeschlossene Speicher werden wie ein gemeinsamer Speicher gerechnet (Summe der Kapazitäten und Leistungen). Ein eigener Speicher lädt nur den Überschuss seiner Anlage und deckt danach, was sonst aus dem Netz käme (vereinfacht ohne Lastspitzen innerhalb der Stunde).',
     'Jede Anlage wird von ihrem eigenen Wechselrichter begrenzt (AC-Leistung). Die Einspeisung wird nach dem Anteil an der PV-Leistung der Stunde auf die Anlagen verteilt und mit deren Vergütung bezahlt.',
     'Innerhalb der Stunde rechnet das Modell „Lastverteilung“ von PVTools (Lastspitzen, Wechselrichter-Wirkungsgrad, Speicherverluste).',
-    `Wirtschaftlichkeit: Strompreis ${project.settings.gridPriceCt} ct/kWh mit ${project.settings.priceIncreasePercent} % Steigerung pro Jahr, Einspeisevergütung konstant, Modul-Alterung ${project.settings.degradationPercent} % pro Jahr, Betrachtung über ${project.settings.years} Jahre. Ohne Finanzierung, Steuern, Ersatz des Wechselrichters oder Speichers (außer als laufende Kosten).`,
+    `Wirtschaftlichkeit: Strompreis ${project.settings.gridPriceCt} ct/kWh mit ${project.settings.priceIncreasePercent} % Steigerung pro Jahr, Einspeisevergütung konstant bis zum eingetragenen Wechseljahr je Anlage, Startjahr ${project.settings.startYear}, Modul-Alterung ${project.settings.degradationPercent} % pro Jahr, Betrachtung über ${project.settings.years} Jahre. Ohne Finanzierung, Steuern, Ersatz des Wechselrichters oder Speichers (außer als laufende Kosten).`,
   ]
   return h('details', { class: 'card p-4 sm:p-5' }, [
     h(
