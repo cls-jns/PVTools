@@ -35,6 +35,7 @@ export const simulateSetup = ({
   settings,
   regressionDb,
   hourModel,
+  hourly = false, // also return the values of every hour (for the export)
 }) => {
   const hours = consumption.length
   const units = setup.flatMap((system) =>
@@ -130,10 +131,26 @@ export const simulateSetup = ({
   const acShare = new Float64Array(units.length)
   const systemAcs = new Float64Array(setup.length)
 
+  const HOURLY_KEYS = [
+    'generationAc',
+    'clipped',
+    'selfUsed',
+    'selfUsedBattery',
+    'gridImport',
+    'feedIn',
+    'curtailed',
+    'losses',
+    'batterySoc',
+  ]
+  const perHour = hourly
+    ? Object.fromEntries(HOURLY_KEYS.map((k) => [k, new Float64Array(hours)]))
+    : null
+
   let soc = socMin
   for (let h = 0; h < hours; h++) {
     let ac = 0
     let dcAll = 0
+    let hourClipped = 0
     acShare.fill(0)
     setup.forEach((system, s) => {
       let dc = 0
@@ -142,6 +159,7 @@ export const simulateSetup = ({
       const systemAc =
         system.inverterW > 0 ? Math.min(dc, system.inverterW) : dc
       totals.clipped += dc - systemAc
+      hourClipped += dc - systemAc
       systemAcs[s] = systemAc
       ac += systemAc
       if (dc > 0)
@@ -237,6 +255,19 @@ export const simulateSetup = ({
     monthly[month].selfUsed += selfUsed
     monthly[month].gridImport += gridImport
     monthly[month].feedIn += feedIn
+    if (perHour) {
+      perHour.generationAc[h] = ac
+      perHour.clipped[h] = hourClipped
+      perHour.selfUsed[h] = selfUsed
+      perHour.selfUsedBattery[h] = selfUsedBattery
+      perHour.gridImport[h] = gridImport
+      perHour.feedIn[h] = feedIn
+      perHour.curtailed[h] = curtailed
+      perHour.losses[h] = losses
+      perHour.batterySoc[h] =
+        (withBattery ? soc : 0) +
+        own.reduce((sum, battery) => sum + (battery ? battery.soc : 0), 0)
+    }
   }
 
   const kwh = (wh) => wh / 1000
@@ -267,6 +298,7 @@ export const simulateSetup = ({
     fullCycles:
       totalBatteryWh > 0 ? result.batteryDischarge / kwh(totalBatteryWh) : 0,
     units: unitResults,
+    ...(perHour ? { hourly: perHour } : {}),
     monthly: monthly.map((m) =>
       Object.fromEntries(Object.entries(m).map(([k, v]) => [k, kwh(v)])),
     ),

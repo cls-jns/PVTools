@@ -354,3 +354,48 @@ describe('buildHourlyCsv', () => {
     )
   })
 })
+
+describe('simulated hourly values', () => {
+  it('add up to the yearly totals and are exported', () => {
+    const { p, b } = project()
+    b.batteryKwh = 4
+    b.batteryMode = 'own'
+    const r = simulateSetup({
+      setup: resolveSetup(p, [b.id]),
+      generation,
+      consumption,
+      dayTimes,
+      settings,
+      regressionDb,
+      hourly: true,
+    })
+    const sum = (key) => r.hourly[key].reduce((s, v) => s + v, 0) / 1000
+    for (const key of [
+      'generationAc',
+      'clipped',
+      'selfUsed',
+      'selfUsedBattery',
+      'gridImport',
+      'feedIn',
+      'curtailed',
+      'losses',
+    ])
+      expect(sum(key)).toBeCloseTo(r[key], 3)
+    expect(Math.max(...r.hourly.batterySoc)).toBeLessThanOrEqual(9000 + 1e-6)
+    const { values, estimated } = completeConsumption({
+      dayTimes,
+      yearlyKwh: 4000,
+    })
+    const csv = buildHourlyCsv({
+      project: p,
+      dayTimes,
+      consumption: values,
+      estimated,
+      generation,
+      simulated: r.hourly,
+    })
+    const head = csv.split('\n')[0].split(';')
+    expect(head).toContain('"Sim_Netzbezug_Wh"')
+    expect(head).toHaveLength(4 + 9)
+  })
+})

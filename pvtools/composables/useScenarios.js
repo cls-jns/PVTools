@@ -308,10 +308,39 @@ function exportProject() {
 }
 
 /** hourly consumption (measured/estimated) and PV per system as CSV file */
+/** simulates the current scenario hour by hour in a separate worker */
+const simulateHourly = (generation) =>
+  new Promise((resolve, reject) => {
+    const hourlyWorker = new Worker(
+      new URL('../functions/scenarios/scenarios.worker.js', import.meta.url),
+      { type: 'module' },
+    )
+    hourlyWorker.onmessage = ({ data }) => {
+      hourlyWorker.terminate()
+      data.error ? reject(new Error(data.error)) : resolve(data.result)
+    }
+    hourlyWorker.onerror = (event) => {
+      hourlyWorker.terminate()
+      reject(new Error(event.message || 'Berechnung fehlgeschlagen'))
+    }
+    hourlyWorker.postMessage({
+      mode: 'hourly',
+      project: JSON.parse(JSON.stringify(project)),
+      generation,
+      consumption: consumptionData.value.values,
+      dayTimes: dayTimes.value,
+    })
+  })
+
 async function exportHourly() {
   let generation = null
-  if (!ready.value) generation = await fetchGeneration()
+  let simulated = null
+  if (!ready.value) {
+    generation = await fetchGeneration()
+    simulated = await simulateHourly(generation)
+  }
   const csv = buildHourlyCsv({
+    simulated,
     project,
     dayTimes: dayTimes.value,
     consumption: consumptionData.value.values,
