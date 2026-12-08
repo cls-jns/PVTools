@@ -14,6 +14,7 @@ import {
 import { buildHourlyCsv } from '../functions/scenarios/hourlyExport.js'
 import {
   allOrientations,
+  orientationKey,
   normalizeProject,
 } from '../functions/scenarios/model.js'
 import { buildPvgisUrl, geocode, relayRequest } from '../lib/api.js'
@@ -176,23 +177,51 @@ const generationKey = (o) =>
     o.key,
   ].join('|')
 
+/** which roofs use this orientation, for error messages */
+const roofsWith = (o) =>
+  [...project.systems, ...project.extensions]
+    .flatMap((item) =>
+      item.roofs
+        .filter((roof) => orientationKey(roof) === o.key)
+        .map((roof) => `${item.name}${roof.name ? ' / ' + roof.name : ''}`),
+    )
+    .join(', ')
+
+/** readable error of a PVGIS request, with the reason PVGIS gives */
+const pvgisErrorText = (e, o) => {
+  const status = e.response?.status
+  const reason =
+    e.response?.data?.message || e.response?.data?.error || e.message || ''
+  const what = `Neigung ${o.angle}°, Azimut ${o.aspect}° (${roofsWith(o)}), Standort ${project.location.lat}/${project.location.lon}, Wetterjahr ${project.weatherYear}, Verluste ${project.settings.systemLossPercent} %`
+  if (status === 429)
+    return 'PVGIS: zu viele Anfragen. Bitte eine Minute warten und erneut versuchen.'
+  if (status >= 500 || !status)
+    return `PVGIS ist nicht erreichbar (${status || 'keine Verbindung'}). ${reason}`
+  return `PVGIS lehnt die Anfrage ab (${status}): ${reason}. Betroffen: ${what}.`
+}
+
 async function fetchGeneration() {
   const missing = allOrientations(project).filter(
     (o) => !generationCache.has(generationKey(o)),
   )
   await Promise.all(
     missing.map(async (o) => {
-      const data = await relayRequest(
-        buildPvgisUrl({
-          lat: project.location.lat,
-          lon: project.location.lon,
-          loss: project.settings.systemLossPercent,
-          year: project.weatherYear,
-          angle: o.angle,
-          aspect: o.aspect,
-          peakpower: 1,
-        }),
-      )
+      let data
+      try {
+        data = await relayRequest(
+          buildPvgisUrl({
+            lat: project.location.lat,
+            lon: project.location.lon,
+            loss: project.settings.systemLossPercent,
+            year: project.weatherYear,
+            angle: o.angle,
+            aspect: o.aspect,
+            peakpower: 1,
+          }),
+        )
+      } catch (e) {
+        throw new Error(pvgisErrorText(e, o))
+      }
       const hourly = shiftUtcToGermanTime(
         normalizeHourlyRadiation(data.outputs.hourly),
         project.weatherYear,
@@ -269,10 +298,7 @@ async function evaluate() {
   } catch (e) {
     if (id !== runId) return
     status.value = 'error'
-    error.value =
-      e.response?.status === 400
-        ? 'PVGIS kennt diesen Standort oder dieses Wetterjahr nicht.'
-        : e.message || String(e)
+    error.value = e.message || String(e)
   }
 }
 
