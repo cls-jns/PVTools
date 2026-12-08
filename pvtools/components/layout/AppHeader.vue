@@ -4,7 +4,7 @@
   >
     <div class="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
       <RouterLink to="/" class="flex items-center gap-2.5">
-        <img src="/logo.svg" alt="" class="h-7 w-7" />
+        <img :src="publicUrl('logo.svg')" alt="" class="h-7 w-7" />
         <span class="font-display text-lg font-bold tracking-tight">
           PVTools
         </span>
@@ -14,7 +14,20 @@
       </RouterLink>
 
       <nav class="ml-auto flex items-center gap-1 text-sm">
+        <RouterLink
+          to="/rechner"
+          class="rounded-md px-2.5 py-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+          active-class="text-white"
+          >Rechner</RouterLink
+        >
+        <RouterLink
+          to="/szenarien"
+          class="rounded-md px-2.5 py-1.5 text-white/70 hover:bg-white/10 hover:text-white"
+          active-class="bg-white/10 text-white"
+          >Szenarien</RouterLink
+        >
         <a
+          v-if="!addon"
           href="/#faq"
           class="hidden rounded-md px-2.5 py-1.5 text-white/70 hover:bg-white/10 hover:text-white md:inline"
           >FAQ</a
@@ -51,6 +64,7 @@
 </template>
 
 <script setup>
+import { publicUrl } from '@/lib/publicUrl.js'
 import { computed } from 'vue'
 import { Github, Monitor, Moon, Sun } from 'lucide-vue-next'
 
@@ -58,6 +72,7 @@ import { useTheme } from '../../composables/useTheme.js'
 import SupportButton from './SupportButton.vue'
 
 const { preference, cycle } = useTheme()
+const addon = __ADDON__
 
 const themeIcon = computed(
   () => ({ system: Monitor, light: Sun, dark: Moon })[preference.value],

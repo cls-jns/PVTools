@@ -1,0 +1,214 @@
+import { energyFlow } from '../energyFlow.js'
+import { orientationKey } from './model.js'
+
+/**
+ * Simulates one year for a setup of several PV systems (resolveSetup).
+ *
+ * Simplifications (shown on the page under "Annahmen"):
+ * - Every system's modules are clipped by its own inverter (AC power).
+ * - Behind the grid connection all systems work together: the PV power of all
+ *   systems covers the consumption first, the surplus charges the batteries
+ *   (as one shared battery with the sum of capacities and powers), the rest
+ *   is fed in. This is how batteries that control on the grid meter behave.
+ * - The feed-in is split between the systems (and extensions with their own
+ *   tariff) by their share of the PV power in that hour. A feed-in limit of a
+ *   system curtails its share above the limit.
+ * - The hour itself is calculated with the selected hour model of PVTools
+ *   (load distribution within the hour, inverter efficiency, battery losses).
+ *
+ * @param {Object}   params
+ * @param {Array}    params.setup        systems from resolveSetup
+ * @param {Object}   params.generation   orientationKey → Float64Array, Wh per hour for 1 kWp
+ * @param {Array}    params.consumption  Wh per hour, same order as generation
+ * @param {Array}    params.dayTimes     'YYYYMMDD:HH' per hour
+ * @param {Object}   params.settings     project settings
+ * @param {Object}   params.regressionDb load distributions
+ * @param {string}   [params.hourModel]
+ */
+export const simulateSetup = ({
+  setup,
+  generation,
+  consumption,
+  dayTimes,
+  settings,
+  regressionDb,
+  hourModel,
+}) => {
+  const hours = consumption.length
+  const units = setup.flatMap((system) =>
+    system.units.map((unit) => ({ ...unit, systemId: system.id })),
+  )
+  // DC generation per unit and hour
+  const unitDc = units.map((unit) => {
+    const series = new Float64Array(hours)
+    for (const roof of unit.roofs) {
+      const kwp = Number(roof.kwp) || 0
+      const base = generation[orientationKey(roof)]
+      if (!kwp || !base) continue
+      for (let h = 0; h < hours; h++) series[h] += base[h] * kwp
+    }
+    return series
+  })
+  const unitsOf = setup.map((system) =>
+    units
+      .map((unit, i) => (unit.systemId === system.id ? i : -1))
+      .filter((i) => i >= 0),
+  )
+
+  const batteryWh = setup.reduce((sum, s) => sum + s.batteryWh, 0)
+  const withBattery = batteryWh > 0
+  const unlimitedBatteryPower = setup.some(
+    (s) => s.batteryWh > 0 && !(s.batteryPowerW > 0),
+  )
+  const batteryPowerW = unlimitedBatteryPower
+    ? 0
+    : setup.reduce((sum, s) => sum + (s.batteryWh > 0 ? s.batteryPowerW : 0), 0)
+  // inverter power of all systems, a system without limit counts with its peak power
+  const inverterSum = setup.reduce(
+    (sum, s, i) =>
+      sum +
+      (s.inverterW > 0
+        ? s.inverterW
+        : unitsOf[i].reduce(
+            (p, u) =>
+              p + units[u].roofs.reduce((r, roof) => r + roof.kwp * 1000, 0),
+            0,
+          )),
+    0,
+  )
+  const efficiency = (Number(settings.batteryEfficiencyPercent) || 100) / 100
+  const capacity = withBattery ? batteryWh : 1
+  const socMin = withBattery
+    ? (batteryWh * (Number(settings.batterySocMinPercent) || 0)) / 100
+    : 1
+  const gridLimit =
+    Number(settings.gridFeedInLimitKw) > 0
+      ? Number(settings.gridFeedInLimitKw) * 1000
+      : undefined
+
+  const totals = {
+    generationDc: 0,
+    generationAc: 0,
+    consumption: 0,
+    selfUsed: 0,
+    selfUsedBattery: 0,
+    gridImport: 0,
+    feedIn: 0,
+    curtailed: 0,
+    clipped: 0,
+    losses: 0,
+    batteryDischarge: 0,
+  }
+  const unitFeedIn = new Float64Array(units.length)
+  const unitGeneration = new Float64Array(units.length)
+  const monthly = Array.from({ length: 12 }, () => ({
+    generation: 0,
+    consumption: 0,
+    selfUsed: 0,
+    gridImport: 0,
+    feedIn: 0,
+  }))
+  const acShare = new Float64Array(units.length)
+
+  let soc = socMin
+  for (let h = 0; h < hours; h++) {
+    let ac = 0
+    let dcAll = 0
+    acShare.fill(0)
+    setup.forEach((system, s) => {
+      let dc = 0
+      for (const u of unitsOf[s]) dc += unitDc[u][h]
+      dcAll += dc
+      const systemAc =
+        system.inverterW > 0 ? Math.min(dc, system.inverterW) : dc
+      totals.clipped += dc - systemAc
+      ac += systemAc
+      if (dc > 0)
+        for (const u of unitsOf[s]) acShare[u] = (systemAc * unitDc[u][h]) / dc
+    })
+    for (let u = 0; u < units.length; u++) unitGeneration[u] += acShare[u]
+
+    const flow = energyFlow({
+      energyGeneration: ac,
+      energyConsumption: consumption[h],
+      batterySoc: soc,
+      batterySocMax: capacity,
+      batterySocMin: socMin,
+      batteryLoadEfficiency: efficiency,
+      batteryUnloadEfficiency: efficiency,
+      maxPowerGenerationInverter: inverterSum > 0 ? inverterSum : undefined,
+      maxPowerGenerationBattery: batteryPowerW > 0 ? batteryPowerW : undefined,
+      maxPowerLoadBattery: batteryPowerW > 0 ? batteryPowerW : undefined,
+      maxPowerFeedIn: gridLimit,
+      regressionDb,
+      hourModel,
+    })
+    soc = flow.newBatterySoc
+
+    // split the feed-in by PV share, apply the limits of the systems
+    let feedIn = flow.feedInEnergyGrid
+    let curtailed = flow.missedFeedInPowerGrid
+    if (feedIn > 0 && ac > 0) {
+      setup.forEach((system, s) => {
+        const share = unitsOf[s].reduce((sum, u) => sum + acShare[u], 0) / ac
+        const systemFeedIn = feedIn * share
+        const allowed =
+          system.feedInLimitW > 0
+            ? Math.min(systemFeedIn, system.feedInLimitW)
+            : systemFeedIn
+        const systemAc = unitsOf[s].reduce((sum, u) => sum + acShare[u], 0)
+        for (const u of unitsOf[s])
+          if (systemAc > 0) unitFeedIn[u] += (allowed * acShare[u]) / systemAc
+        curtailed += systemFeedIn - allowed
+        feedIn -= systemFeedIn - allowed
+      })
+    }
+
+    const month = Number(dayTimes[h].slice(4, 6)) - 1
+    totals.generationDc += dcAll
+    totals.generationAc += ac
+    totals.consumption += consumption[h]
+    totals.selfUsed += flow.selfUsedEnergy
+    totals.selfUsedBattery += flow.selfUsedEnergyBattery
+    totals.gridImport += flow.gridUsedEnergy
+    totals.feedIn += feedIn
+    totals.curtailed += curtailed
+    totals.losses += flow.losses
+    totals.batteryDischarge += flow.batteryDischarge
+    monthly[month].generation += ac
+    monthly[month].consumption += consumption[h]
+    monthly[month].selfUsed += flow.selfUsedEnergy
+    monthly[month].gridImport += flow.gridUsedEnergy
+    monthly[month].feedIn += feedIn
+  }
+
+  const kwh = (wh) => wh / 1000
+  const unitResults = units.map((unit, u) => ({
+    id: unit.id,
+    name: unit.name,
+    systemId: unit.systemId,
+    tariff: unit.tariff,
+    generation: kwh(unitGeneration[u]),
+    feedIn: kwh(unitFeedIn[u]),
+    revenue: kwh(unitFeedIn[u]) * unit.tariff,
+  }))
+  const result = Object.fromEntries(
+    Object.entries(totals).map(([key, value]) => [key, kwh(value)]),
+  )
+  return {
+    ...result,
+    feedInRevenue: unitResults.reduce((sum, u) => sum + u.revenue, 0),
+    selfSufficiency:
+      result.consumption > 0 ? (result.selfUsed / result.consumption) * 100 : 0,
+    selfUseRate:
+      result.generationAc > 0
+        ? (result.selfUsed / result.generationAc) * 100
+        : 0,
+    batteryKwh: kwh(batteryWh),
+    fullCycles: withBattery ? result.batteryDischarge / kwh(batteryWh) : 0,
+    units: unitResults,
+    monthly: monthly.map((m) =>
+      Object.fromEntries(Object.entries(m).map(([k, v]) => [k, kwh(v)])),
+    ),
+  }
+}

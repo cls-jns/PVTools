@@ -1,0 +1,6 @@
+build_from:
+  aarch64: node:22-alpine
+  amd64: node:22-alpine
+args:
+  REPOSITORY: https://github.com/cls-jns/PVTools
+  BRANCH: claude/fork-development-setup-1ihsvc

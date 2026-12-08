@@ -3,7 +3,7 @@
     <div class="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-3">
       <div>
         <div class="flex items-center gap-2">
-          <img src="/logo.svg" alt="" class="h-6 w-6" />
+          <img :src="publicUrl('logo.svg')" alt="" class="h-6 w-6" />
           <span class="font-display font-bold">PVTools</span>
         </div>
         <p class="mt-3 text-sm text-muted">
@@ -74,5 +74,6 @@
 </template>
 
 <script setup>
+import { publicUrl } from '@/lib/publicUrl.js'
 import { Github, MessagesSquare, Youtube } from 'lucide-vue-next'
 </script>

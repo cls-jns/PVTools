@@ -22,8 +22,13 @@ const staticRoutes = () => ({
   },
 })
 
+// Home Assistant add-on: the app runs under a changing path (ingress), so it
+// uses relative asset paths, a relative backend and hash routes
+const ADDON = process.env.PVTOOLS_ADDON === '1'
+
 export default defineConfig(({ command }) => ({
-  plugins: [vue(), tailwindcss(), staticRoutes()],
+  base: ADDON ? './' : '/',
+  plugins: [vue(), tailwindcss(), ...(ADDON ? [] : [staticRoutes()])],
   resolve: {
     alias: { '@': import.meta.dirname },
   },
@@ -31,10 +36,13 @@ export default defineConfig(({ command }) => ({
     // Backend base URL: local backend during development, APP_URL (or the
     // same origin, e.g. behind the nginx proxy) for production builds
     __API_BASE_URL__: JSON.stringify(
-      command === 'serve'
-        ? process.env.APP_URL || 'http://localhost:8082'
-        : process.env.APP_URL || '',
+      ADDON
+        ? '.'
+        : command === 'serve'
+          ? process.env.APP_URL || 'http://localhost:8082'
+          : process.env.APP_URL || '',
     ),
+    __ADDON__: JSON.stringify(ADDON),
     __GOOGLE_ANALYTICS_ID__: JSON.stringify(
       process.env.GOOGLE_ANALYTICS_ID || '',
     ),

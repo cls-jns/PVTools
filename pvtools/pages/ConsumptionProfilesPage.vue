@@ -5,9 +5,13 @@
     >
     <h1 class="mt-4 font-display text-2xl font-bold">Lastprofile</h1>
     <img
-      src="/consumptionProfiles.png"
+      :src="publicUrl('consumptionProfiles.png')"
       alt="Übersicht der Verbrauchsprofile"
       class="mt-6 w-full rounded-xl border border-line bg-white"
     />
   </main>
 </template>
+
+<script setup>
+import { publicUrl } from '@/lib/publicUrl.js'
+</script>
